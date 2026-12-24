@@ -11,7 +11,7 @@ Aplikasi kasir (Point of Sale) modern, multi-tenant (SaaS), offline-first, denga
 | Tahap | Isi | Status |
 |---|---|---|
 | 1 | Pondasi proyek, `package.json`, skema SQL Supabase + RLS | ✅ Selesai |
-| 2 | Supabase client, Auth multi-tenant, Dexie offline sync engine | ⏳ |
+| 2 | Supabase client, Auth multi-tenant, Dexie offline sync engine | ✅ Selesai |
 | 3 | Layar kasir, Zustand, barcode listener, modal pembayaran | ⏳ |
 | 4 | Printer thermal ESC/POS, cash drawer, kustomisasi struk | ⏳ |
 | 5 | Back-office, generator barcode, dashboard laporan | ⏳ |
