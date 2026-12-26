@@ -7,6 +7,37 @@
 create extension if not exists pgcrypto;
 
 -- -----------------------------------------------------------------------------
+-- 0. PREFLIGHT: hentikan lebih awal bila ada tabel lama bernama sama dengan skema berbeda
+--    (mis. tabel `profiles` dari template "User Management Starter" Supabase).
+-- -----------------------------------------------------------------------------
+do $$
+declare
+  t text;
+  bad text[] := '{}';
+begin
+  foreach t in array array['profiles','categories','products','product_variants','product_barcodes','shifts',
+                           'transactions','transaction_items','transaction_payments','held_orders',
+                           'stock_movements','stock_opnames','stock_opname_items'] loop
+    if to_regclass('public.' || t) is not null and not exists (
+         select 1 from information_schema.columns
+          where table_schema = 'public' and table_name = t and column_name = 'store_id') then
+      bad := bad || t;
+    end if;
+  end loop;
+  if to_regclass('public.stores') is not null and not exists (
+       select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = 'stores' and column_name = 'receipt_header') then
+    bad := bad || 'stores'::text;
+  end if;
+
+  if array_length(bad, 1) is not null then
+    raise exception
+      'Tabel lama dengan skema berbeda ditemukan di schema public: %. Jalankan supabase/dev_reset.sql (HANYA untuk project dev/kosong), lalu ulangi migrasi ini.',
+      array_to_string(bad, ', ');
+  end if;
+end $$;
+
+-- -----------------------------------------------------------------------------
 -- 1. ENUM
 -- -----------------------------------------------------------------------------
 do $$ begin
