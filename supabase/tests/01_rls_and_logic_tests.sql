@@ -83,8 +83,11 @@ begin
   begin perform public.void_transaction(txid, 'coba'); raise exception 'FAIL: kasir void';
   exception when insufficient_privilege then null; end;
   -- Kasir tidak bisa UPDATE/DELETE transaksi langsung
-  update public.transactions set grand_total = 1 where id = txid; get diagnostics n = row_count; assert n = 0, 'FAIL: kasir mengubah transaksi';
-  delete from public.transactions where id = txid; get diagnostics n = row_count; assert n = 0, 'FAIL: kasir menghapus transaksi';
+  -- Ditolak di level GRANT (permission denied) atau RLS (0 baris): keduanya berarti transaksi tetap immutable.
+  begin update public.transactions set grand_total = 1 where id = txid; get diagnostics n = row_count; assert n = 0, 'FAIL: kasir mengubah transaksi';
+  exception when insufficient_privilege then null; end;
+  begin delete from public.transactions where id = txid; get diagnostics n = row_count; assert n = 0, 'FAIL: kasir menghapus transaksi';
+  exception when insufficient_privilege then null; end;
   reset role;
 
   -- Stok terpotong otomatis: 10 - 2 = 8
@@ -123,8 +126,10 @@ begin
 
   -- Anon tidak punya akses data sama sekali
   set local role anon;
-  select count(*) into n from public.products; assert n = 0, 'FAIL: anon dapat membaca produk';
-  select count(*) into n from public.transactions; assert n = 0, 'FAIL: anon dapat membaca transaksi';
+  begin select count(*) into n from public.products; assert n = 0, 'FAIL: anon dapat membaca produk';
+  exception when insufficient_privilege then null; end;
+  begin select count(*) into n from public.transactions; assert n = 0, 'FAIL: anon dapat membaca transaksi';
+  exception when insufficient_privilege then null; end;
   begin insert into public.stores(name) values ('hack'); raise exception 'FAIL: anon menulis stores';
   exception when insufficient_privilege then null; end;
   reset role;

@@ -132,6 +132,17 @@ export function friendlyAuthError(message: string): string {
   return message
 }
 
+/** Pesan error database yang ramah untuk masalah setup yang umum. */
+function friendlyDbError(message: string): string {
+  if (/permission denied/i.test(message)) {
+    return 'Akses database ditolak. Jalankan supabase/migrations/0003_table_grants.sql di Supabase SQL Editor (lihat docs/SUPABASE_SETUP.md).'
+  }
+  if (/relation .* does not exist|could not find the table/i.test(message)) {
+    return 'Tabel database belum ada. Jalankan migrasi 0001, 0002, lalu 0003 di Supabase SQL Editor.'
+  }
+  return message
+}
+
 type AccountResult =
   | { kind: 'ok'; profile: ProfileRow; store: StoreRow }
   | { kind: 'no_profile' }
@@ -140,11 +151,11 @@ type AccountResult =
 
 async function fetchAccount(userId: string): Promise<AccountResult> {
   const { data: profile, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
-  if (error) return error.code ? { kind: 'error', message: error.message } : { kind: 'network_error' }
+  if (error) return error.code ? { kind: 'error', message: friendlyDbError(error.message) } : { kind: 'network_error' }
   if (!profile) return { kind: 'no_profile' }
 
   const { data: store, error: storeErr } = await supabase.from('stores').select('*').eq('id', profile.store_id).maybeSingle()
-  if (storeErr) return storeErr.code ? { kind: 'error', message: storeErr.message } : { kind: 'network_error' }
+  if (storeErr) return storeErr.code ? { kind: 'error', message: friendlyDbError(storeErr.message) } : { kind: 'network_error' }
   if (!store) return { kind: 'error', message: 'Data toko tidak ditemukan atau Anda tidak memiliki akses.' }
   return { kind: 'ok', profile, store }
 }

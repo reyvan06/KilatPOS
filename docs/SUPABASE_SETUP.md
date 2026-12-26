@@ -4,6 +4,7 @@
 2. Buka **SQL Editor**, jalankan **berurutan** (masing-masing aman dijalankan ulang):
    1. [`supabase/migrations/0001_init_schema.sql`](../supabase/migrations/0001_init_schema.sql) - skema, RLS, logika bisnis
    2. [`supabase/migrations/0002_offline_sync_rpc.sql`](../supabase/migrations/0002_offline_sync_rpc.sql) - RPC sinkronisasi offline (**wajib** untuk Tahap 2) + Realtime tambahan
+   3. [`supabase/migrations/0003_table_grants.sql`](../supabase/migrations/0003_table_grants.sql) - **GRANT** akses tabel untuk role `authenticated`. Project Supabase baru tidak lagi membuka tabel `public` otomatis; tanpa ini muncul error `permission denied for table profiles`.
 3. Buka **Project Settings > API**, salin **Project URL** dan **anon public key** ke file `.env`:
    ```
    VITE_SUPABASE_URL=...
@@ -25,6 +26,7 @@ createdb kt
 psql -d kt -f supabase/tests/00_supabase_stub.sql      # stub skema auth/storage Supabase
 psql -d kt -f supabase/migrations/0001_init_schema.sql
 psql -d kt -f supabase/migrations/0002_offline_sync_rpc.sql
+psql -d kt -f supabase/migrations/0003_table_grants.sql
 psql -d kt -f supabase/tests/01_rls_and_logic_tests.sql  # harus berakhir "SEMUA TES ... LOLOS"
 psql -d kt -f supabase/tests/02_sync_rpc_tests.sql
 ```
@@ -34,3 +36,11 @@ psql -d kt -f supabase/tests/02_sync_rpc_tests.sql
 ```bash
 npm test    # 7 tes sync engine (FIFO, retry/backoff, gating tutup shift, stok offline) memakai fake-indexeddb
 ```
+
+## Troubleshooting
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| `42703: column "store_id" does not exist` saat migrasi | Ada tabel lama bernama sama (mis. `profiles` dari template Starter) | Jalankan `supabase/dev_reset.sql` (hanya project dev/kosong), ulangi 0001-0003 |
+| `permission denied for table profiles` saat login | Migrasi `0003_table_grants.sql` belum dijalankan | Jalankan 0003 |
+| `relation ... does not exist` | Migrasi belum dijalankan | Jalankan 0001, 0002, 0003 berurutan |

@@ -349,7 +349,7 @@ export default function LoginPage() {
                   Masuk &amp; pendaftaran membutuhkan internet. Bila Anda sudah pernah masuk di perangkat ini, aplikasi akan terbuka otomatis tanpa login.
                 </Banner>
               )}
-              {notice && (
+              {notice && notice !== error && (
                 <Banner tone="error">
                   <div className="flex items-start justify-between gap-3">
                     <span>{notice}</span>
