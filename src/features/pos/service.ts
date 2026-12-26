@@ -91,7 +91,9 @@ export async function seedDemoProducts(storeId: string): Promise<void> {
   const cat = (name: string) => cats.data?.find((c) => c.name === name)?.id ?? null
 
   const base = (sku: string, name: string, category: string, cost: number, price: number, extra = {}) => ({
-    store_id: storeId, sku, name, category_id: cat(category), cost_price: cost, selling_price: price, stock: 50, min_stock: 5, ...extra,
+    store_id: storeId, sku, name, category_id: cat(category), cost_price: cost, selling_price: price, stock: 50, min_stock: 5,
+    // Semua baris bulk upsert WAJIB punya kolom yang sama: kolom yang hilang dikirim sebagai NULL.
+    track_stock: true, has_variants: false, ...extra,
   })
   const products = await supabase
     .from('products')
