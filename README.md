@@ -13,7 +13,7 @@ Aplikasi kasir (Point of Sale) modern, multi-tenant (SaaS), offline-first, denga
 | 1 | Pondasi proyek, `package.json`, skema SQL Supabase + RLS | ✅ Selesai |
 | 2 | Supabase client, Auth multi-tenant, Dexie offline sync engine | ✅ Selesai |
 | 3 | Layar kasir, Zustand, barcode listener, modal pembayaran | ✅ Selesai |
-| 4 | Printer thermal ESC/POS, cash drawer, kustomisasi struk | ⏳ |
+| 4 | Printer thermal ESC/POS, cash drawer, kustomisasi struk | ✅ Selesai |
 | 5 | Back-office, generator barcode, dashboard laporan | ⏳ |
 
 ## Mulai Cepat
@@ -38,3 +38,11 @@ Struktur proyek & keputusan arsitektur: lihat [`docs/ARCHITECTURE.md`](docs/ARCH
 - QRIS dinamis hanya menyisipkan nominal; pembayaran dikonfirmasi manual oleh kasir.
 - Pesanan ditahan disimpan di perangkat (belum disinkronkan antar perangkat).
 - Ukuran/topping memakai varian; topping yang bisa dipilih banyak belum ada di skema.
+
+## Catatan Tahap 4
+
+- Printer langsung (USB/Serial/Bluetooth BLE) butuh Chrome/Edge lewat HTTPS; uji di URL deploy, bukan di iframe preview.
+- Konfigurasi printer disimpan per perangkat; pengaturan struk disimpan per toko.
+- Logo disimpan sebagai data URL kecil di `stores.logo_url` agar tetap tercetak saat offline.
+- Bluetooth BLE perlu dipasangkan ulang setelah halaman dimuat ulang.
+- Cetak ulang selalu bertanda COPY dan tidak membuka laci.

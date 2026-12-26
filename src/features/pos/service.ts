@@ -1,4 +1,4 @@
-import { buildTransactionPayload, db, enqueueTransaction, uuid } from '@/lib/db'
+import { buildTransactionPayload, db, enqueueTransaction, uuid, type OfflineTransactionPayload } from '@/lib/db'
 import { computeTotals, discountValue, lineGross, paymentStatus, type CartLine, type Discount, type PaymentEntry } from '@/lib/pos/pricing'
 import { supabase } from '@/lib/supabase'
 import { syncEngine } from '@/services/syncEngine'
@@ -45,7 +45,7 @@ export async function checkout(input: {
   lines: CartLine[]
   orderDiscount: Discount
   payments: PaymentEntry[]
-}): Promise<{ invoiceNo: string; grandTotal: number; change: number }> {
+}): Promise<{ invoiceNo: string; grandTotal: number; change: number; payload: OfflineTransactionPayload }> {
   if (input.lines.length === 0) throw new Error('Keranjang kosong.')
   const totals = computeTotals(input.lines, input.orderDiscount, input.taxRate)
   const status = paymentStatus(input.payments, totals.grandTotal)
@@ -75,7 +75,7 @@ export async function checkout(input: {
   })
   await enqueueTransaction(payload)
   void syncEngine.syncNow()
-  return { invoiceNo, grandTotal: totals.grandTotal, change: status.change }
+  return { invoiceNo, grandTotal: totals.grandTotal, change: status.change, payload }
 }
 
 /** Produk contoh agar layar kasir bisa dicoba sebelum back-office (Tahap 5) ada. Aman diulang. */

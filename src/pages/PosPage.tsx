@@ -1,8 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CheckCircle2, ClipboardList, Lock, Search, ShoppingCart, Unlock, X } from 'lucide-react'
+import { CheckCircle2, ClipboardList, History, Lock, Printer, Settings, Search, ShoppingCart, Unlock, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { CartPanel } from '@/components/pos/CartPanel'
+import { HistoryDialog } from '@/components/pos/HistoryDialog'
+import { SettingsDialog } from '@/components/pos/SettingsDialog'
 import { DiscountDialog, HeldOrdersDialog, HoldDialog, SplitBillDialog, VariantDialog } from '@/components/pos/dialogs'
 import { PaymentDialog } from '@/components/pos/PaymentDialog'
 import { ProductGrid } from '@/components/pos/ProductGrid'
@@ -11,9 +13,12 @@ import { Button, inputClass } from '@/components/ui/controls'
 import { Modal } from '@/components/ui/Modal'
 import { useAuth } from '@/contexts/AuthContext'
 import { checkout, findByCode, seedDemoProducts } from '@/features/pos/service'
+import { kickDrawer, printBrowser, printThermal, receiptData } from '@/features/receipts/service'
 import { closeShift, openShift, reconcileShift } from '@/features/shifts/service'
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
 import { db, uuid, type HeldOrder } from '@/lib/db'
+import { readPrinterConfig } from '@/lib/hardware/printer'
+import type { ReceiptData } from '@/lib/hardware/receipt'
 import { computeTotals, splitCart, type CartLine, type PaymentEntry } from '@/lib/pos/pricing'
 import { cn, formatRupiah } from '@/lib/utils'
 import { useCart } from '@/stores/cartStore'
@@ -23,11 +28,11 @@ type Dialog =
   | { kind: 'variant'; product: ProductRow }
   | { kind: 'discount'; target: CartLine | 'order' }
   | { kind: 'pay'; picks: Record<string, number> | null }
-  | { kind: 'done'; invoiceNo: string; grandTotal: number; change: number }
-  | { kind: 'hold' | 'held' | 'split' | 'openShift' | 'closeShift' }
+  | { kind: 'done'; invoiceNo: string; grandTotal: number; change: number; receipt: ReceiptData }
+  | { kind: 'hold' | 'held' | 'split' | 'openShift' | 'closeShift' | 'history' | 'settings' }
 
 export default function PosPage() {
-  const { profile, store, isManager, isOwner } = useAuth()
+  const { profile, store, isManager, isOwner, refreshAccount } = useAuth()
   const storeId = store!.id
   const cashierId = profile!.id
 
@@ -118,7 +123,16 @@ export default function PosPage() {
     if (paying) cart.replace(paying.rest.lines, paying.rest.orderDiscount)
     else cart.clear()
     setCartOpen(false)
-    setDialog({ kind: 'done', ...result })
+    const { payload, ...done } = result
+    const receipt = receiptData(settings, payload, profile!.full_name || 'Kasir')
+    setDialog({ kind: 'done', ...done, receipt })
+
+    // Transaksi sudah tersimpan: kegagalan printer hanya diberi tahu, tidak membatalkan apa pun.
+    const printer = readPrinterConfig()
+    if (!printer.transport) return
+    const drawer = settings.open_drawer_on_cash && payments.some((p) => p.method === 'cash' && p.amount > 0)
+    const job = printer.autoPrint ? printThermal(settings, receipt, drawer) : drawer ? kickDrawer(settings) : null
+    job?.catch((e: unknown) => toast.error(`Struk/laci gagal: ${e instanceof Error ? e.message : 'printer bermasalah'}`, { duration: 6000 }))
   }
 
   const hold = async (label: string) => {
@@ -174,6 +188,12 @@ export default function PosPage() {
             </form>
             <Button variant="outline" onClick={() => setDialog({ kind: 'held' })}>
               <ClipboardList className="h-4 w-4" />Ditahan ({held.length})
+            </Button>
+            <Button variant="outline" onClick={() => setDialog({ kind: 'history' })} aria-label="Riwayat transaksi">
+              <History className="h-4 w-4" />Riwayat
+            </Button>
+            <Button variant="outline" onClick={() => setDialog({ kind: 'settings' })} aria-label="Pengaturan">
+              <Settings className="h-4 w-4" />
             </Button>
             <Button variant={shift ? 'outline' : 'primary'} onClick={() => setDialog({ kind: shift ? 'closeShift' : 'openShift' })}>
               {shift ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
@@ -240,6 +260,10 @@ export default function PosPage() {
       )}
       {dialog?.kind === 'openShift' && <OpenShiftDialog onClose={close} onOpen={async (cash) => { await openShift(storeId, cashierId, cash); close(); toast.success('Kasir dibuka') }} />}
       {dialog?.kind === 'closeShift' && shift && <CloseShiftDialog shift={shift} onClose={close} onConfirm={async (counted, note) => { await closeShift(shift, counted, note); close(); toast.success('Shift ditutup') }} />}
+      {dialog?.kind === 'history' && (
+        <HistoryDialog store={settings} user={{ id: cashierId, full_name: profile!.full_name || 'Kasir' }} ownOnly={!(isOwner || isManager)} onClose={close} />
+      )}
+      {dialog?.kind === 'settings' && <SettingsDialog store={settings} canEdit={isOwner || isManager} onSaved={() => void refreshAccount()} onClose={close} />}
       {dialog?.kind === 'done' && (
         <Modal title="Transaksi berhasil" onClose={close}>
           <div className="space-y-2 text-center">
@@ -248,6 +272,14 @@ export default function PosPage() {
             <p>Total {formatRupiah(dialog.grandTotal)}</p>
             <p className="text-sm font-semibold">Kembalian</p>
             <p className="text-5xl font-extrabold tabular-nums">{formatRupiah(dialog.change)}</p>
+            <div className="grid grid-cols-2 gap-2">
+              {readPrinterConfig().transport && (
+                <Button variant="outline" onClick={() => void printThermal(settings, dialog.receipt).catch((e: Error) => toast.error(e.message))}>
+                  <Printer className="h-4 w-4" />Cetak struk
+                </Button>
+              )}
+              <Button variant="outline" className={readPrinterConfig().transport ? '' : 'col-span-2'} onClick={() => printBrowser(settings, dialog.receipt)}>PDF / browser</Button>
+            </div>
             <Button className="w-full" autoFocus onClick={close}>Transaksi baru</Button>
           </div>
         </Modal>
