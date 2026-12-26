@@ -29,6 +29,8 @@ export type StoreRow = {
   receipt_footer: string | null
   paper_size: PaperSize
   open_drawer_on_cash: boolean
+  /** String QRIS statis merchant (migrasi 0004). */
+  qris_static?: string | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -210,7 +212,7 @@ type WithOptional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>
 export type StoreInsert = WithOptional<
   StoreRow,
   | 'id' | 'address' | 'phone' | 'logo_url' | 'currency' | 'tax_rate' | 'receipt_header'
-  | 'receipt_footer' | 'paper_size' | 'open_drawer_on_cash' | 'created_by' | 'created_at' | 'updated_at'
+  | 'receipt_footer' | 'paper_size' | 'open_drawer_on_cash' | 'qris_static' | 'created_by' | 'created_at' | 'updated_at'
 >
 export type ProfileInsert = WithOptional<ProfileRow, 'full_name' | 'role' | 'is_active' | 'created_at' | 'updated_at'>
 export type CategoryInsert = WithOptional<CategoryRow, 'id' | 'sort_order' | 'created_at' | 'updated_at'>

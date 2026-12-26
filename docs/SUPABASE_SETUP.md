@@ -5,6 +5,7 @@
    1. [`supabase/migrations/0001_init_schema.sql`](../supabase/migrations/0001_init_schema.sql) - skema, RLS, logika bisnis
    2. [`supabase/migrations/0002_offline_sync_rpc.sql`](../supabase/migrations/0002_offline_sync_rpc.sql) - RPC sinkronisasi offline (**wajib** untuk Tahap 2) + Realtime tambahan
    3. [`supabase/migrations/0003_table_grants.sql`](../supabase/migrations/0003_table_grants.sql) - **GRANT** akses tabel untuk role `authenticated`. Project Supabase baru tidak lagi membuka tabel `public` otomatis; tanpa ini muncul error `permission denied for table profiles`.
+   4. [`supabase/migrations/0004_qris.sql`](../supabase/migrations/0004_qris.sql) - kolom QRIS statis toko
 3. Buka **Project Settings > API**, salin **Project URL** dan **anon public key** ke file `.env`:
    ```
    VITE_SUPABASE_URL=...

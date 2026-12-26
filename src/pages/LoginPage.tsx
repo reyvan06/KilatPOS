@@ -339,8 +339,7 @@ export default function LoginPage() {
 
               {!isSupabaseConfigured && (
                 <Banner tone="warning">
-                  Supabase belum dikonfigurasi. Salin <code className="font-mono">.env.example</code> menjadi <code className="font-mono">.env</code> lalu isi
-                  <code className="font-mono"> VITE_SUPABASE_URL</code> dan <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>.
+                  Supabase belum dikonfigurasi. Isi <code className="font-mono">VITE_SUPABASE_URL</code> dan <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>: di lokal/StackBlitz lewat file <code className="font-mono">.env</code>, di Vercel lewat Settings &gt; Environment Variables lalu Redeploy.
                 </Banner>
               )}
               {!isOnline && (

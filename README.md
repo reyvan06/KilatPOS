@@ -12,7 +12,7 @@ Aplikasi kasir (Point of Sale) modern, multi-tenant (SaaS), offline-first, denga
 |---|---|---|
 | 1 | Pondasi proyek, `package.json`, skema SQL Supabase + RLS | ✅ Selesai |
 | 2 | Supabase client, Auth multi-tenant, Dexie offline sync engine | ✅ Selesai |
-| 3 | Layar kasir, Zustand, barcode listener, modal pembayaran | ⏳ |
+| 3 | Layar kasir, Zustand, barcode listener, modal pembayaran | ✅ Selesai |
 | 4 | Printer thermal ESC/POS, cash drawer, kustomisasi struk | ⏳ |
 | 5 | Back-office, generator barcode, dashboard laporan | ⏳ |
 
@@ -26,3 +26,15 @@ npm run dev
 
 Setup database: lihat [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
 Struktur proyek & keputusan arsitektur: lihat [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Deploy di Vercel
+
+1. **Project Settings > Environment Variables**: tambahkan `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` (centang Production & Preview).
+2. **Deployments > Redeploy**. Vite menanam variabel saat *build*, jadi deploy lama tidak ikut berubah.
+
+## Catatan Tahap 3
+
+- Jalankan `supabase/migrations/0004_qris.sql` untuk menyimpan QRIS toko.
+- QRIS dinamis hanya menyisipkan nominal; pembayaran dikonfirmasi manual oleh kasir.
+- Pesanan ditahan disimpan di perangkat (belum disinkronkan antar perangkat).
+- Ukuran/topping memakai varian; topping yang bisa dipilih banyak belum ada di skema.

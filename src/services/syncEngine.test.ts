@@ -161,6 +161,24 @@ describe('push', () => {
   })
 })
 
+describe('urutan antar shift', () => {
+  it('shift A ditutup lebih dulu sebelum shift B dibuka (keduanya dibuat offline)', async () => {
+    const a = await enqueueShiftOpen({ storeId: STORE, cashierId: USER, openingCash: 0 })
+    await sale('A-1', a)
+    await enqueueShiftClose({ storeId: STORE, cashierId: USER, shiftId: a, countedCash: 10000 })
+    const b = await enqueueShiftOpen({ storeId: STORE, cashierId: USER, openingCash: 0 })
+    await sale('B-1', b)
+
+    const calls: string[] = []
+    rpc.mockImplementation((fn: string, args: { p_shift_id?: string; p_payload?: { transaction: { invoice_no: string } } }) => {
+      calls.push(`${fn.replace('sync_offline_', '')}:${args.p_payload?.transaction.invoice_no ?? (args.p_shift_id === a ? 'A' : 'B')}`)
+      return Promise.resolve({ data: { status: 'inserted' }, error: null })
+    })
+    await run()
+    expect(calls).toEqual(['shift_open:A', 'transaction:A-1', 'shift_close:A', 'shift_open:B', 'transaction:B-1'])
+  })
+})
+
 describe('pull', () => {
   it('menimpa cache dengan data server, menghapus yang sudah hilang, dan mempertahankan pengurangan stok offline', async () => {
     await sale('INV-1', null, 4) // lokal 10 -> 6, belum tersinkron

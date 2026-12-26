@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { CartLine, Discount } from '@/lib/pos/pricing'
 import type {
   CategoryRow,
   PaymentMethod,
@@ -84,6 +85,26 @@ export interface AuthCache {
   cached_at: string
 }
 
+/** Pesanan ditahan (Hold Order) - disimpan di perangkat ini. */
+export interface HeldOrder {
+  id: string
+  store_id: string
+  cashier_id: string
+  label: string
+  lines: CartLine[]
+  orderDiscount: Discount
+  created_at: string
+}
+
+/** Shift yang sedang terbuka per kasir (tidak ikut terhapus saat antrean dipangkas). */
+export interface ActiveShift {
+  cashier_id: string
+  store_id: string
+  shift_id: string
+  opening_cash: number
+  opened_at: string
+}
+
 // -----------------------------------------------------------------------------
 // Database
 // -----------------------------------------------------------------------------
@@ -99,6 +120,9 @@ export class KilatDB extends Dexie {
   // Outbox (Lokal -> Server)
   offline_transactions!: EntityTable<OfflineTransaction, 'seq'>
   offline_shifts!: EntityTable<OfflineShift, 'seq'>
+
+  held_orders!: EntityTable<HeldOrder, 'id'>
+  active_shifts!: EntityTable<ActiveShift, 'cashier_id'>
 
   // Lain-lain
   sync_meta!: EntityTable<SyncMeta, 'key'>
@@ -117,6 +141,10 @@ export class KilatDB extends Dexie {
       offline_shifts: '++seq, &id, store_id, sync_status, shift_id, cashier_id, action, created_at',
       sync_meta: 'key',
       auth_cache: 'key',
+    })
+    this.version(2).stores({
+      held_orders: 'id, store_id, created_at',
+      active_shifts: 'cashier_id',
     })
   }
 }
@@ -433,5 +461,5 @@ export async function clearTenantCache(): Promise<void> {
 /** Hapus SEMUA data lokal termasuk antrean (logout paksa). Transaksi yang belum tersinkron akan hilang. */
 export async function clearAllLocalData(): Promise<void> {
   await clearTenantCache()
-  await Promise.all([db.offline_transactions.clear(), db.offline_shifts.clear(), clearAuthCache()])
+  await Promise.all([db.offline_transactions.clear(), db.offline_shifts.clear(), db.held_orders.clear(), db.active_shifts.clear(), clearAuthCache()])
 }

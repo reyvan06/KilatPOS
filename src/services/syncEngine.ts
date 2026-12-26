@@ -227,38 +227,47 @@ class SyncEngine {
   }
 
   // ===========================================================================
-  // PUSH (Lokal -> Server), urutan: buka shift -> transaksi (FIFO) -> tutup shift
+  // PUSH (Lokal -> Server), per shift: buka -> transaksi (FIFO) -> tutup
   // ===========================================================================
   private async pushAll(ctx: SyncContext): Promise<{ synced: number; error: string | null }> {
     let synced = 0
     const due = (r: { next_retry_at: number; store_id: string }) => r.store_id === ctx.storeId && r.next_retry_at <= Date.now()
 
-    // 1) Buka shift
-    const opens = await db.offline_shifts.where('sync_status').equals('pending').filter((r) => r.action === 'open' && due(r)).sortBy('seq')
-    for (const row of opens) {
-      const res = await this.pushShiftOpen(row)
-      if (res === 'transient') return { synced, error: 'network' }
-      if (res === 'ok') synced++
-    }
-
-    // 2) Transaksi, FIFO berdasarkan seq. Kegagalan permanen satu transaksi tidak memblokir yang lain.
-    const txs = await db.offline_transactions.where('sync_status').equals('pending').filter(due).sortBy('seq')
     let firstError: string | null = null
-    for (const row of txs) {
-      const res = await this.pushTransaction(row)
-      if (res === 'transient') return { synced, error: 'network' }
-      if (res === 'ok') synced++
-      else firstError ??= `Transaksi ${row.invoice_no} gagal disinkronkan`
-    }
 
-    // 3) Tutup shift: hanya bila shift sudah terbuka di server & semua transaksinya sudah tersinkron
-    const closes = await db.offline_shifts.where('sync_status').equals('pending').filter((r) => r.action === 'close' && due(r)).sortBy('seq')
-    for (const row of closes) {
-      const [unsyncedTx, unsyncedOpen] = await Promise.all([
-        db.offline_transactions.where('shift_id').equals(row.shift_id).filter((t) => t.sync_status !== 'synced').count(),
-        db.offline_shifts.where('shift_id').equals(row.shift_id).filter((s) => s.action === 'open' && s.sync_status !== 'synced').count(),
-      ])
-      if (unsyncedTx > 0 || unsyncedOpen > 0) {
+    const sendTx = async (row: OfflineTransaction): Promise<PushResult | 'waiting'> => {
+      // Jangan kirim (dan jangan habiskan retry) sebelum shift-nya ada di server.
+      if (row.shift_id && (await this.hasUnsyncedOpen(row.shift_id))) return 'waiting'
+      const res = await this.pushTransaction(row)
+      if (res === 'ok') synced++
+      if (res === 'permanent') firstError ??= `Transaksi ${row.invoice_no} gagal disinkronkan`
+      return res
+    }
+    const pendingTxs = () => db.offline_transactions.where('sync_status').equals('pending').filter(due).sortBy('seq')
+
+    // Operasi shift diproses sesuai urutan kejadian: tutup shift A harus sampai sebelum buka shift B.
+    const ops = await db.offline_shifts.where('sync_status').equals('pending').filter(due).sortBy('seq')
+    for (const row of ops) {
+      if (row.action === 'open') {
+        const earlierClose = await db.offline_shifts
+          .where('cashier_id')
+          .equals(row.cashier_id)
+          .filter((s) => s.action === 'close' && s.seq < row.seq && s.sync_status !== 'synced')
+          .count()
+        if (earlierClose > 0) continue
+        const res = await this.pushShiftOpen(row)
+        if (res === 'transient') return { synced, error: 'network' }
+        if (res === 'ok') synced++
+        else firstError ??= 'Pembukaan shift gagal disinkronkan'
+        continue
+      }
+
+      // Tutup shift: kirim dulu semua transaksinya (kas diharapkan dihitung server).
+      for (const tx of (await pendingTxs()).filter((t) => t.shift_id === row.shift_id)) {
+        if ((await sendTx(tx)) === 'transient') return { synced, error: 'network' }
+      }
+      const unsyncedTx = await db.offline_transactions.where('shift_id').equals(row.shift_id).filter((t) => t.sync_status !== 'synced').count()
+      if (unsyncedTx > 0 || (await this.hasUnsyncedOpen(row.shift_id))) {
         await db.offline_shifts.update(row.seq, { last_error: 'Menunggu transaksi shift ini selesai tersinkron' })
         continue
       }
@@ -268,7 +277,21 @@ class SyncEngine {
       else firstError ??= 'Penutupan shift gagal disinkronkan'
     }
 
+    // Sisa transaksi, FIFO. Kegagalan permanen satu transaksi tidak memblokir yang lain.
+    for (const row of await pendingTxs()) {
+      if ((await sendTx(row)) === 'transient') return { synced, error: 'network' }
+    }
+
     return { synced, error: firstError }
+  }
+
+  private async hasUnsyncedOpen(shiftId: string): Promise<boolean> {
+    const n = await db.offline_shifts
+      .where('shift_id')
+      .equals(shiftId)
+      .filter((s) => s.action === 'open' && s.sync_status !== 'synced')
+      .count()
+    return n > 0
   }
 
   private async pushTransaction(row: OfflineTransaction): Promise<PushResult> {
